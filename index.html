@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>즐거운 캠핑생활 — 1화</title>
+<!--
+  「즐거운 캠핑생활」 1화 세로 스크롤 뷰어
+  · 이 회차의 패널 PNG는 말풍선이 베이크되어 있지 않다(깨끗한 그림).
+    → 예외적으로 HTML/CSS 말풍선 오버레이로 대사를 얹는다.
+  · 데이터(PANELS) / 표현(CSS) 분리. 좌표는 패널 좌상단 기준 %.
+    bubbles[].x/y = 말풍선 '중심' 백분율, w = 최대폭(%), fs = 폰트크기(px, 선택).
+    type: dialogue(대사) | thought(생각) | shout(외침) | narration(나레)
+    tail: none | left | right | up | down  (꼬리가 가리키는 화자 방향)
+  · gap = 다음 패널과의 간격(px). 연속 컷=좁게, 장면전환/침묵=넓게.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --max-w: 720px;            /* 모바일 우선 기준 폭 */
+    --page-bg: #1b1813;        /* 뷰어 바깥: 포근한 웜 다크(작화가 떠 보이게) */
+    --page-bg2: #24201a;
+    --strip-bg: #f4ecdd;       /* 패널 스트립 배경(로드 전 크림톤) */
+    --bubble-fs: 17px;         /* 말풍선 기본 폰트 크기 */
+    --ink: #1d1a16;            /* 글자색(완전 검정 대신 웜 잉크) */
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(120% 60% at 50% 0%, var(--page-bg2) 0%, var(--page-bg) 60%) fixed;
+    font-family: "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+  }
+  header.viewer-head {
+    position: sticky; top: 0; z-index: 50;
+    background: rgba(27,24,19,.90);
+    color: #f3ead7; text-align: center;
+    padding: 11px 12px; font-size: 14px; letter-spacing: .03em;
+    backdrop-filter: blur(6px);
+    border-bottom: 1px solid rgba(231,197,107,.18);
+  }
+  header.viewer-head b { font-weight: 700; color:#e7c56b; }
+  .strip {
+    max-width: var(--max-w);
+    margin: 0 auto;
+    background: var(--strip-bg);
+    display: flex; flex-direction: column;
+    box-shadow: 0 0 40px rgba(0,0,0,.45);
+  }
+  .panel { position: relative; line-height: 0; }
+  .panel img {
+    width: 100%; height: auto; display: block;
+    background: #e7ddc8;       /* 결손 시에도 칸 형태 유지 */
+  }
+  .panel .missing {
+    line-height: 1.5; color: #8a3b00; background: #fff3e6;
+    border: 2px dashed #b35a00; text-align: center;
+    padding: 48px 12px; font-size: 14px;
+  }
+
+  /* ---------- 말풍선 오버레이 ---------- */
+  .bubble {
+    position: absolute;
+    left: 50%; top: 50%;
+    transform: translate(-50%, -50%);
+    line-height: 1.4;
+    font-size: var(--bubble-fs);
+    font-weight: 500;
+    color: var(--ink);
+    padding: 9px 14px;
+    border-radius: 20px;
+    background: #ffffff;
+    border: 2px solid #2a2620;
+    box-shadow: 0 2px 7px rgba(0,0,0,.28);
+    word-break: keep-all;
+    text-align: center;
+    max-width: 62%;
+    z-index: 5;
+  }
+  .bubble .tail { position: absolute; width: 0; height: 0; }
+
+  /* 대사(dialogue) — 흰 둥근 풍선 + 꼬리 삼각형 */
+  .bubble.dialogue .tail.left   { left:-15px; top:60%; border:9px solid transparent; border-right-color:#2a2620; }
+  .bubble.dialogue .tail.right  { right:-15px; top:60%; border:9px solid transparent; border-left-color:#2a2620; }
+  .bubble.dialogue .tail.up     { top:-15px; left:50%; border:9px solid transparent; border-bottom-color:#2a2620; }
+  .bubble.dialogue .tail.down   { bottom:-15px; left:50%; border:9px solid transparent; border-top-color:#2a2620; }
+  /* 꼬리 안쪽 흰면(테두리 두께 보정) */
+  .bubble.dialogue .tail.down::after,
+  .bubble.dialogue .tail.up::after,
+  .bubble.dialogue .tail.left::after,
+  .bubble.dialogue .tail.right::after { content:""; position:absolute; width:0; height:0; }
+  .bubble.dialogue .tail.down::after  { left:-7px; top:-9px; border:7px solid transparent; border-top-color:#fff; }
+  .bubble.dialogue .tail.up::after    { left:-7px; top:2px;  border:7px solid transparent; border-bottom-color:#fff; }
+  .bubble.dialogue .tail.left::after  { left:2px;  top:-7px; border:7px solid transparent; border-right-color:#fff; }
+  .bubble.dialogue .tail.right::after { right:2px; top:-7px; border:7px solid transparent; border-left-color:#fff; }
+
+  /* 생각(thought) — 구름형 점선, 꼬리 없음, 부드럽게 */
+  .bubble.thought {
+    border-style: dashed; border-color:#5a5247; border-radius: 28px;
+    background: rgba(255,255,255,.92);
+    color:#3a342b; font-family:"Gowun Dodum","Noto Sans KR",sans-serif;
+  }
+  .bubble.thought::before,
+  .bubble.thought::after {
+    content:""; position:absolute; right:14%; border-radius:50%;
+    background:#fff; border:2px dashed #5a5247;
+  }
+  .bubble.thought::before { width:11px; height:11px; bottom:-16px; }
+  .bubble.thought::after  { width:6px;  height:6px;  bottom:-26px; right:9%; }
+
+  /* 외침(shout) — 뾰족 폭발형(소프트) + 굵게 */
+  .bubble.shout {
+    border-width: 3px; border-color:#2a2620; font-weight: 900;
+    background:#fff6d8; letter-spacing:.005em;
+    transform: translate(-50%,-50%) rotate(-1.5deg);
+    border-radius: 10px;
+    clip-path: polygon(
+      0% 12%, 7% 0%, 22% 9%, 38% 0%, 54% 9%, 70% 0%, 86% 9%, 100% 0%,
+      94% 22%, 100% 40%, 93% 56%, 100% 76%, 90% 90%, 74% 100%,
+      56% 92%, 40% 100%, 24% 92%, 8% 100%, 0% 84%, 6% 64%, 0% 44%, 7% 28%);
+    padding: 14px 18px;
+  }
+  .bubble.shout .tail.down { bottom:-13px; left:50%; border:9px solid transparent; border-top-color:#2a2620; }
+  .bubble.shout .tail.left { left:-15px; top:60%; border:9px solid transparent; border-right-color:#2a2620; }
+
+  /* 나레이션(narration) — 모서리 둥근 반투명 박스, 꼬리 없음 (1화 미사용) */
+  .bubble.narration {
+    border-radius: 6px; background: rgba(24,21,16,.82); color:#f6efdd;
+    border-color: rgba(231,197,107,.30); font-weight:600; text-align:left;
+  }
+
+  footer.viewer-foot {
+    color:#b8ad97; text-align:center; padding:30px 12px 70px;
+    font-size:13px; max-width: var(--max-w); margin:0 auto; line-height:1.6;
+  }
+  /* 작은 화면에서 말풍선 살짝 축소(가독 유지하되 넘침 방지) */
+  @media (max-width: 480px) {
+    :root { --bubble-fs: 15px; }
+    .bubble { padding: 7px 11px; }
+  }
+</style>
+</head>
+<body>
+<header class="viewer-head"><b id="m-title">즐거운 캠핑생활</b> · <span id="m-ep">1화</span></header>
+<main class="strip" id="strip" aria-label="webtoon vertical viewer"></main>
+<footer class="viewer-foot" id="foot"></footer>
+
+<script>
+/* ===== META ===== */
+const META = { title: "즐거운 캠핑생활", episode: "1화" };
+const BASE = "panels/";
+
+/* ===== PANELS 데이터 =====
+   gap = 다음 패널까지 간격(px). 좌표 x/y = 말풍선 중심(%), w = 최대폭(%). */
+const PANELS = [
+  { n: 1,  gap: 2,   bubbles: [] },                                   // 입구·째깍(무대사)
+  { n: 2,  gap: 24,  bubbles: [] },                                   // 입구 백샷(무대사)
+  { n: 3,  gap: 2,   bubbles: [] },
+  { n: 4,  gap: 2,   bubbles: [
+      { type:"dialogue", text:"…멀긴 진짜 멀다.", x:70, y:12, w:46, tail:"down" } ] },
+  { n: 5,  gap: 2,   bubbles: [] },                                   // ★1 두 번째 컵 예고(무대사)
+  { n: 6,  gap: 40,  bubbles: [] },                                   // → 호숫가 장면전환
+  { n: 7,  gap: 4,   bubbles: [
+      { type:"thought", text:"…여긴, 좀 다르네.", x:50, y:13, w:46 } ] },
+  { n: 8,  gap: 8,   bubbles: [] },
+  { n: 9,  gap: 32,  bubbles: [] },                                   // → 관리동
+  { n: 10, gap: 2,   bubbles: [
+      { type:"thought", text:"'솔바람'이라… 이름 한번.", x:33, y:12, w:52 } ] },
+  { n: 11, gap: 2,   bubbles: [
+      { type:"dialogue", text:"어이구, 오셨어. 예약하신 분?", x:34, y:12, w:54, tail:"down" } ] },
+  { n: 12, gap: 2,   bubbles: [
+      { type:"dialogue", text:"네. 서… 7번 사이트요.", x:68, y:12, w:50, tail:"down" } ] },
+  { n: 13, gap: 2,   bubbles: [
+      { type:"dialogue", text:"C-7로 가셔. 끝에서 두 번째.", x:34, y:11, w:52, tail:"down" },
+      { type:"dialogue", text:"천천히 보시고~", x:30, y:40, w:38, tail:"down" } ] },
+  { n: 14, gap: 8,   bubbles: [
+      { type:"dialogue", text:"혼자 오셨네.", x:68, y:11, w:40, tail:"down" },
+      { type:"dialogue", text:"…뭐, 여기 다들 그려.", x:66, y:85, w:50, tail:"up" } ] },
+  { n: 15, gap: 32,  bubbles: [
+      { type:"dialogue", text:"아, 괜찮아요.", x:70, y:11, w:38, tail:"down" } ] },        // → 사이트
+  { n: 16, gap: 2,   bubbles: [] },                                   // 커피·김(무대사)
+  { n: 17, gap: 2,   bubbles: [
+      { type:"thought", text:"……좋다.", x:72, y:11, w:32 } ] },
+  { n: 18, gap: 2,   bubbles: [] },                                   // 윤재 실루엣(무대사)
+  { n: 19, gap: 2,   bubbles: [
+      { type:"thought", text:"됐다.", x:30, y:11, w:28 },
+      { type:"dialogue", text:"오늘은, 아무것도 안 해.", x:66, y:85, w:50, tail:"up" } ] },
+  { n: 20, gap: 8,   bubbles: [
+      { type:"thought", text:"…이 정도면 됐지.", x:70, y:11, w:46 } ] },
+  { n: 21, gap: 8,   bubbles: [] },                                   // ★1 두 컵 정물(무대사 사수)
+  { n: 22, gap: 2,   bubbles: [] },
+  { n: 23, gap: 4,   bubbles: [] },
+  { n: 24, gap: 2,   bubbles: [] },                                   // 버너 점화(무대사)
+  { n: 25, gap: 8,   bubbles: [
+      { type:"thought", text:"……시간 볼 것도 없는데.", x:68, y:11, w:52 } ] },
+  { n: 26, gap: 8,   bubbles: [] },                                   // ★ 0.5초 멈칫 — 무대사 사수
+  { n: 27, gap: 4,   bubbles: [
+      { type:"thought", text:"……뭐 하는 거야.", x:70, y:11, w:46 } ] },
+  { n: 28, gap: 8,   bubbles: [] },                                   // 두 번째 컵 밀어둠(무대사)
+  { n: 29, gap: 40,  bubbles: [
+      { type:"thought", text:"……이 맛에 오지.", x:70, y:11, w:46 } ] },                   // → B-3 라면
+  { n: 30, gap: 2,   bubbles: [
+      { type:"shout", text:"완벽한 혼캠 라면, 만들 거예요!", x:55, y:14, w:62, tail:"down" } ] },
+  { n: 31, gap: 2,   bubbles: [
+      { type:"dialogue", text:"이거 완전… 인생샷 각인데?", x:66, y:12, w:54, tail:"down" } ] },
+  { n: 32, gap: 2,   bubbles: [
+      { type:"dialogue", text:"물은… 음, 이만큼? 대충 감이지 감!", x:62, y:12, w:60, tail:"down", fs:15 } ] },
+  { n: 33, gap: 2,   bubbles: [
+      { type:"dialogue", text:"어…?", x:72, y:11, w:26, tail:"down" } ] },
+  { n: 34, gap: 2,   bubbles: [
+      { type:"shout", text:"헐 대박, 이거 망했다ㅠㅠ", x:30, y:13, w:52, tail:"down" },
+      { type:"dialogue", text:"아 나 진짜 왜 이러지…", x:66, y:86, w:50, tail:"up" } ] },
+  { n: 35, gap: 2,   bubbles: [
+      { type:"dialogue", text:"아 맞다, 나 하나 더 있었지—", x:62, y:12, w:56, tail:"down" } ] },
+  { n: 36, gap: 24,  bubbles: [
+      { type:"dialogue", text:"어…? 이거 제 거 아닌데?!", x:62, y:11, w:56, tail:"down" },
+      { type:"dialogue", text:"헐 죄송해요, 대박 미쳤다 진짜ㅠㅠ", x:60, y:86, w:60, tail:"up", fs:15 } ] }, // → 다겸 개입
+  { n: 37, gap: 4,   bubbles: [
+      { type:"thought", text:"……상관없어. 그냥 둬.", x:68, y:11, w:50 } ] },
+  { n: 38, gap: 8,   bubbles: [
+      { type:"dialogue", text:"……물 더 붓고, 좀 더 끓여요.", x:34, y:12, w:54, tail:"down" } ] },
+  { n: 39, gap: 2,   bubbles: [
+      { type:"shout", text:"저기, 혹시혹시…! 진짜요?!", x:66, y:8, w:56, tail:"down" },
+      { type:"dialogue", text:"아, 그…", x:30, y:86, w:28, tail:"up" } ] },
+  { n: 40, gap: 40,  bubbles: [
+      { type:"dialogue", text:"……이거. 간만 보고 따라 해요.", x:34, y:12, w:54, tail:"down" },
+      { type:"dialogue", text:"헐… 감사합니다!! 완전 천사…!", x:64, y:86, w:56, tail:"up", fs:15 } ] }, // → 모닥불
+  { n: 41, gap: 8,   bubbles: [] },                                   // 모닥불 이동·실루엣(무대사)
+  { n: 42, gap: 2,   bubbles: [
+      { type:"dialogue", text:"여기, 이거 쓰세요.", x:32, y:12, w:44, tail:"down" } ] },     // ★1 빈 의자 권함
+  { n: 43, gap: 2,   bubbles: [
+      { type:"dialogue", text:"와, 자리 진짜 좋다… 언니 베테랑이죠?", x:60, y:12, w:60, tail:"down", fs:15 } ] },
+  { n: 44, gap: 24,  bubbles: [
+      { type:"dialogue", text:"……그런 거 아니에요.", x:34, y:11, w:48, tail:"down" } ] },
+  { n: 45, gap: 4,   bubbles: [] },                                   // 윤재 실루엣 단독(무대사)
+  { n: 46, gap: 16,  bubbles: [
+      { type:"thought", text:"……옆 텐트 사람, 조용하네.", x:34, y:11, w:52 } ] },
+  { n: 47, gap: 4,   bubbles: [] },                                   // 관리인·윤재(무대사)
+  { n: 48, gap: 8,   bubbles: [
+      { type:"dialogue", text:"이거 남은 거. 버리기 아까워서.", x:34, y:12, w:56, tail:"down" },
+      { type:"dialogue", text:"갖다 쓰셔~", x:68, y:86, w:34, tail:"up" } ] },
+  { n: 49, gap: 2,   bubbles: [
+      { type:"dialogue", text:"저 사실 캠핑 완전 처음이거든요?", x:62, y:10, w:56, tail:"down", fs:14 },
+      { type:"dialogue", text:"혼자 오면 막 멋질 줄 알았는데…", x:48, y:40, w:52, tail:"up", fs:14 },
+      { type:"dialogue", text:"……그럴 줄 알았죠.", x:32, y:87, w:46, tail:"up", fs:14 } ] },
+  { n: 50, gap: 2,   bubbles: [
+      { type:"dialogue", text:"아 맞다, 저 오하루예요! 오! 하루!", x:62, y:12, w:58, tail:"down", fs:15 },
+      { type:"dialogue", text:"……네. 오하루 씨.", x:32, y:86, w:44, tail:"up" } ] },
+  { n: 51, gap: 60,  bubbles: [
+      { type:"dialogue", text:"근데 언니는,", x:66, y:12, w:40, tail:"down" },
+      { type:"dialogue", text:"왜 항상 혼자 와요?", x:64, y:85, w:48, tail:"up" } ] },       // ★질문→침묵 낙차
+  { n: 52, gap: 80,  bubbles: [] },                                   // ★침묵(불 소리만) — 무대사 사수
+  { n: 53, gap: 40,  bubbles: [] },                                   // 정적 진입 — 무대사 사수
+  { n: 54, gap: 40,  bubbles: [] },                                   // 혼자 불 앞 — 무대사 사수
+  { n: 55, gap: 40,  bubbles: [] },                                   // 사위는 불씨 — 무대사 사수
+  { n: 56, gap: 40,  bubbles: [] },                                   // 식은 두 번째 컵 — 무대사 사수
+  { n: 57, gap: 40,  bubbles: [] },                                   // 시선 컵→빈 의자 — 무대사 사수
+  { n: 58, gap: 56,  bubbles: [] },                                   // 빈 의자+두 컵 와이드 — 무대사 사수
+  { n: 59, gap: 100, bubbles: [] },                                   // ★1 회수 완성 — 화면 텍스트 절대 금지
+  { n: 60, gap: 0,   bubbles: [
+      { type:"thought", text:"……저 사람도, 혼자네?", x:34, y:11, w:50 } ] }              // 클리프행어 독백 1개
+];
+
+/* ===== 렌더러 ===== */
+function el(tag, cls, txt){ const e=document.createElement(tag); if(cls)e.className=cls; if(txt!=null)e.textContent=txt; return e; }
+function pad2(n){ return String(n).padStart(2,"0"); }
+
+function renderBubble(b){
+  const node = el("div", "bubble " + (b.type||"dialogue"));
+  node.style.left = (b.x ?? 50) + "%";
+  node.style.top  = (b.y ?? 50) + "%";
+  if (b.w)  node.style.maxWidth = b.w + "%";
+  if (b.fs) node.style.fontSize = b.fs + "px";
+  node.appendChild(document.createTextNode(b.text||""));
+  if (b.tail && b.tail !== "none") node.appendChild(el("span", "tail " + b.tail));
+  return node;
+}
+
+function renderPanel(p){
+  const panel = el("div", "panel");
+  if (p.gap) panel.style.marginBottom = p.gap + "px";
+  const src = BASE + "panel_" + pad2(p.n) + ".jpg";
+  const img = new Image();
+  img.loading = "lazy";
+  img.decoding = "async";
+  img.alt = "panel " + pad2(p.n);
+  img.src = src;
+  img.onerror = () => {
+    const ph = el("div", "missing", "⚠ 패널 이미지 누락/손상: " + src);
+    img.replaceWith(ph);
+  };
+  panel.appendChild(img);
+  (p.bubbles||[]).forEach(b => panel.appendChild(renderBubble(b)));
+  return panel;
+}
+
+(function init(){
+  document.title = META.title + " — " + META.episode;
+  document.getElementById("m-title").textContent = META.title;
+  document.getElementById("m-ep").textContent = META.episode;
+  const strip = document.getElementById("strip");
+  PANELS.forEach(p => strip.appendChild(renderPanel(p)));
+  const bubbleCount = PANELS.reduce((s,p)=> s + (p.bubbles?p.bubbles.length:0), 0);
+  document.getElementById("foot").textContent =
+    "총 " + PANELS.length + " 패널 · 말풍선 " + bubbleCount + "개 · 끝까지 스크롤하세요";
+})();
+</script>
+</body>
+</html>
